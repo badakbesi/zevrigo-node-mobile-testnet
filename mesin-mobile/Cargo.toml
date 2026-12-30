@@ -1,0 +1,24 @@
+# Varian testnet dari zevrigo-node-mobile-regtest (disalin dan disesuaikan 29 Des 2026). Berada di dalam repo
+# zevrigo-node-mobile-testnet supaya CI bisa checkout satu repo saja. Jalur ke repo inti dua tingkat ke atas,
+# sama seperti zevrigo-node-vps-remote-testnet mereferensikan ../../zevrigo/crates/*.
+[package]
+name = "mesin-mobile"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+zevrigo-node = { path = "../../zevrigo/apps/node" }
+zevrigo-miner = { path = "../../zevrigo/apps/miner" }
+zevrigo-primitives = { path = "../../zevrigo/crates/primitives" }
+zevrigo-rpc = { path = "../../zevrigo/crates/rpc" }
+zevrigo-wallet-core = { path = "../../zevrigo/crates/wallet-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["sync", "rt-multi-thread"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+# "registry": LayerRekan (lib.rs) dipasang via tracing_subscriber::registry() + SubscriberExt, bukan fmt biasa.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
+
+[lints.rust]
+unsafe_code = "forbid"

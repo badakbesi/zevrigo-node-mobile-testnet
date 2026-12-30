@@ -1,0 +1,136 @@
+# Build APK Android app mobile di runner GitHub (RENCANA_NODE_MOBILE.md, 22 Des 2026) -- menghindari semua masalah
+# lingkungan lokal (WSL tanpa KVM, Node Windows-vs-Linux, JDK/NDK manual) yang terbukti merepotkan di PC pencipta.
+# Dipicu MANUAL dulu (workflow_dispatch) -- belum otomatis per push/tag, dan belum membuat Rilis GitHub (sesuai
+# keputusan pencipta 22 Des 2026: build-only artifact dulu, rilis publik menyusul lewat skrip manual seperti app lain
+# kalau sudah waktunya).
+#
+# 23 Des 2026 (pencipta): profil debug dihapus dari workflow ini -- HANYA release. Belum ditandatangani dengan
+# kunci rilis resmi (keystore rilis belum dibuat): APK release TANPA tanda tangan kunci rilis untuk sekarang.
+#
+# zevrigo_lab (AGENDA P3): sementara crate inti lewat path `../zevrigo`, jadi repo inti di-checkout di sebelah repo
+# ini (folder `zevrigo`). ZEVRIGO_CORE_REF dikunci ke commit tertentu untuk build yang bisa diulang; ganti saat perlu.
+
+name: Build Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Sama dengan inti rilis desktop testnet (8b169ea), sudah memuat run_cancellable dan perbaikan RandomX 32-bit.
+  ZEVRIGO_CORE_REF: bc6c0d807ca895295a9deaa179c3daada37ef7a0
+  # NDK sama persis dengan yang terbukti bekerja (lihat vendor/randomx-rs/build.rs dan PELAJARAN_SKRIP_QUICK.md #6).
+  NDK_VERSION: "30.0.16248370"
+
+jobs:
+  android:
+    name: APK Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: zevrigo-node-mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: zevrigo-node-mobile
+          persist-credentials: false
+
+      - name: Checkout repo inti (crate zevrigo-*)
+        uses: actions/checkout@v4
+        with:
+          repository: badakbesi/zevrigo
+          ref: ${{ env.ZEVRIGO_CORE_REF }}
+          path: zevrigo
+          persist-credentials: false
+
+      - name: Java (Temurin 21)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Android SDK (platform-tools, platform 34, build-tools)
+        # 23 Des 2026: packages diatur eksplisit TANPA "tools" (paket legacy, dihapus Google dari repository SDK
+        # 15 Sep 2026 -- default action@v3 "tools platform-tools" selalu gagal exit 1, android-actions/setup-android#537).
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+        uses: android-actions/setup-android@v3
+
+      - name: Pasang NDK ${{ env.NDK_VERSION }}
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;${{ env.NDK_VERSION }}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}" >> "$GITHUB_ENV"
+
+      - name: Toolchain Rust (rust-toolchain.toml) + target Android
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          rustc --version
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Paket npm (package-lock.json, tanpa skrip pasang)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Inisialisasi proyek Android (gen/android tidak ikut git, lihat .gitignore)
+        run: npm run tauri -- android init
+
+      - name: Salin ikon testnet B (rose + pita TESTNET) ke proyek Android
+        # `tauri android init` membuat proyek Android dari TEMPLATE bawaan Tauri dengan ikon placeholder sendiri,
+        # TIDAK otomatis mengambil dari src-tauri/icons/android/, jadi mipmap ikon B disalin timpa di sini.
+        # Hash seluruh mipmap diverifikasi agar APK tidak pernah terbit dengan ikon lama.
+        run: |
+          set -euo pipefail
+          ICON=src-tauri/icons
+          [ "$(sha256sum "$ICON/icon.png" | cut -d' ' -f1)" = "86ab136376c7ed9dfadb7285c3c978f119bcbf7f3af1f8e7c0bd83e78bac101c" ] || { echo "icon.png bukan ikon testnet B"; exit 1; }
+          [ "$(sha256sum "$ICON/icon.ico" | cut -d' ' -f1)" = "00b99276fdae47422316a2f0b0c30b5835ffb5ee3650b742f3262634c77f29e2" ] || { echo "icon.ico bukan ikon testnet B"; exit 1; }
+          (cd "$ICON" && sha256sum -c <<'HASH'
+          eba0176506d5c6ebec7d08695ed927c2073f72e625f25de450693b19c1a1b9cf  android/mipmap-mdpi/ic_launcher.png
+          eba0176506d5c6ebec7d08695ed927c2073f72e625f25de450693b19c1a1b9cf  android/mipmap-mdpi/ic_launcher_round.png
+          173c27752be5d9ad365414346e0c70e856c946d36970b4042b626cf7dff554e3  android/mipmap-mdpi/ic_launcher_foreground.png
+          65957b27e67add9ce44687c792b31396b7ac17cd5ba90ce44c91edec901d8cc0  android/mipmap-hdpi/ic_launcher.png
+          65957b27e67add9ce44687c792b31396b7ac17cd5ba90ce44c91edec901d8cc0  android/mipmap-hdpi/ic_launcher_round.png
+          2d053d066fa74402b6ba1e025fb295b9afac6715034952e720b2d89be9f92175  android/mipmap-hdpi/ic_launcher_foreground.png
+          8d55382303306e6ad3a75259c97b0b468b62caad4a2147107333cee80e6f5f78  android/mipmap-xhdpi/ic_launcher.png
+          8d55382303306e6ad3a75259c97b0b468b62caad4a2147107333cee80e6f5f78  android/mipmap-xhdpi/ic_launcher_round.png
+          d25028d05b7c95def957c350c052e391b8c47135fb30795b0c4bfe6aad783e83  android/mipmap-xhdpi/ic_launcher_foreground.png
+          7778578e5f2909366b7ee8f04a613bc8f28b321349b560ffc2dcf7b258a042d1  android/mipmap-xxhdpi/ic_launcher.png
+          7778578e5f2909366b7ee8f04a613bc8f28b321349b560ffc2dcf7b258a042d1  android/mipmap-xxhdpi/ic_launcher_round.png
+          920c980a54c1aeb70d9493bb1b86eb48c73184de4b635275c5151e73d6e2f0c7  android/mipmap-xxhdpi/ic_launcher_foreground.png
+          7d7897def88d9ae6df7407baa5536d280b0f9dfacdc99a87c6fcc63df0996b06  android/mipmap-xxxhdpi/ic_launcher.png
+          7d7897def88d9ae6df7407baa5536d280b0f9dfacdc99a87c6fcc63df0996b06  android/mipmap-xxxhdpi/ic_launcher_round.png
+          604b0102bceddb7d303203da7eb9e2618496a3662500cc7fcefe2c96a3ab9ebf  android/mipmap-xxxhdpi/ic_launcher_foreground.png
+          HASH
+          )
+          cp -rv "$ICON"/android/mipmap-* src-tauri/gen/android/app/src/main/res/
+          echo "Ikon testnet B disalin. Verifikasi salah satu file (ic_launcher.png mipmap-xxxhdpi):"
+          ls -la src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/
+
+      - name: Build APK (release)
+        run: npm run tauri -- android build
+
+      - name: Kumpulkan hasil
+        id: hasil
+        run: |
+          mkdir -p rilis
+          find src-tauri/gen/android/app/build/outputs -name '*.apk' -o -name '*.aab' | while read -r f; do
+            cp "$f" rilis/
+          done
+          ls -la rilis
+
+      - name: Artefak
+        uses: actions/upload-artifact@v4
+        with:
+          name: zevrigo-node-mobile-testnet-release-${{ github.sha }}
+          path: zevrigo-node-mobile/rilis/
+          retention-days: 30
+          if-no-files-found: error
