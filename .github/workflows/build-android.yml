@@ -84,6 +84,26 @@ jobs:
       - name: Inisialisasi proyek Android (gen/android tidak ikut git, lihat .gitignore)
         run: npm run tauri -- android init
 
+      - name: Konfigurasi keamanan jaringan Android (loopback saja)
+        # Manifest template Tauri merujuk @xml/network_security_config; pastikan berkasnya ada.
+        # Cleartext hanya untuk loopback (RPC lokal 127.0.0.1). Lalu lintas luar tetap HTTPS.
+        run: |
+          mkdir -p src-tauri/gen/android/app/src/main/res/xml
+          cat > src-tauri/gen/android/app/src/main/res/xml/network_security_config.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <network-security-config>
+              <base-config cleartextTrafficPermitted="false">
+                  <trust-anchors>
+                      <certificates src="system" />
+                  </trust-anchors>
+              </base-config>
+              <domain-config cleartextTrafficPermitted="true">
+                  <domain includeSubdomains="false">127.0.0.1</domain>
+                  <domain includeSubdomains="false">localhost</domain>
+              </domain-config>
+          </network-security-config>
+          XML
+
       - name: Salin ikon testnet B (rose + pita TESTNET) ke proyek Android
         # `tauri android init` membuat proyek Android dari TEMPLATE bawaan Tauri dengan ikon placeholder sendiri,
         # TIDAK otomatis mengambil dari src-tauri/icons/android/, jadi mipmap ikon B disalin timpa di sini.
