@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       # Sama dengan inti rilis desktop testnet (8b169ea), sudah memuat run_cancellable dan perbaikan RandomX 32-bit.
-      ZEVRIGO_CORE_REF: bc6c0d807ca895295a9deaa179c3daada37ef7a0
+      ZEVRIGO_CORE_REF: 4401b8a007eb4b6fce7a0ed648ab39ba15b77d17
     defaults:
       run:
         working-directory: zevrigo-node-mobile

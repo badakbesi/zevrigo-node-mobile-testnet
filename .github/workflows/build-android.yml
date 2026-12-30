@@ -20,7 +20,7 @@ permissions:
 
 env:
   # Sama dengan inti rilis desktop testnet (8b169ea), sudah memuat run_cancellable dan perbaikan RandomX 32-bit.
-  ZEVRIGO_CORE_REF: bc6c0d807ca895295a9deaa179c3daada37ef7a0
+  ZEVRIGO_CORE_REF: 4401b8a007eb4b6fce7a0ed648ab39ba15b77d17
   # NDK sama persis dengan yang terbukti bekerja (lihat vendor/randomx-rs/build.rs dan PELAJARAN_SKRIP_QUICK.md #6).
   NDK_VERSION: "30.0.16248370"
 
